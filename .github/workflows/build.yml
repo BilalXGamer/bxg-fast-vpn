@@ -1,0 +1,41 @@
+name: Build BXG Fast VPN Free APK
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y swig unzip
+          SDKM=$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
+          yes | $SDKM --licenses > /dev/null || true
+          $SDKM "platforms;android-37" "ndk;29.0.14206865" "cmake;3.22.1"
+      - name: Get ics-openvpn
+        run: |
+          git clone --recurse-submodules https://github.com/schwabe/ics-openvpn.git
+          cd ics-openvpn
+          git checkout 660901c
+          git submodule update --init --recursive
+      - name: Add BXG files and patch
+        run: |
+          unzip -o overlay.zip -d overlay
+          cp -r overlay/main ics-openvpn/
+          cd ics-openvpn
+          git apply ../overlay/PATCH_bxg.diff
+      - name: Build APK
+        run: |
+          cd ics-openvpn
+          chmod +x gradlew
+          ./gradlew :main:assembleYourvpnOvpn2Debug --no-daemon --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BXG-Fast-VPN-Free-APK
+          path: ics-openvpn/main/build/outputs/apk/yourvpnOvpn2/debug/*.apk
